@@ -230,7 +230,6 @@ function TodoRow({
 export default function App() {
   const [todos, setTodos] = useState<Todo[]>(initialTodos);
   const [draft, setDraft] = useState('');
-  const [draftPriority, setDraftPriority] = useState<Priority>('medium');
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingTitle, setEditingTitle] = useState('');
   const [editingPriority, setEditingPriority] =
@@ -293,7 +292,7 @@ export default function App() {
         id: String(Date.now()),
         title,
         done: false,
-        priority: draftPriority,
+        priority: 'medium',
       },
       ...currentTodos,
     ]);
@@ -349,10 +348,6 @@ export default function App() {
       )
     );
     cancelEditing();
-  };
-
-  const cycleDraftPriority = () => {
-    setDraftPriority((priority) => nextPriority[priority]);
   };
 
   const cycleEditingPriority = () => {
@@ -450,27 +445,15 @@ export default function App() {
         />
 
         <View style={styles.composer}>
-          <View style={styles.inputStack}>
-            <TextInput
-              value={draft}
-              onChangeText={setDraft}
-              onSubmitEditing={addTodo}
-              placeholder="Inserisci task"
-              placeholderTextColor="#7c7aa7"
-              returnKeyType="done"
-              style={styles.input}
-            />
-          </View>
-          <Pressable
-            accessibilityRole="button"
-            onPress={cycleDraftPriority}
-            style={[
-              styles.priorityComposerButton,
-              styles[`${draftPriority}PriorityChip`],
-            ]}
-          >
-            <Text style={styles.priorityComposerText}>{draftPriority}</Text>
-          </Pressable>
+          <TextInput
+            value={draft}
+            onChangeText={setDraft}
+            onSubmitEditing={addTodo}
+            placeholder="Scrivi o detta una task"
+            placeholderTextColor="#7c7aa7"
+            returnKeyType="done"
+            style={styles.input}
+          />
           <Pressable
             accessibilityRole="button"
             onPress={addTodo}
@@ -611,10 +594,6 @@ const styles = StyleSheet.create({
     paddingBottom: 14,
     paddingTop: 10,
   },
-  inputStack: {
-    flex: 1,
-    gap: 8,
-  },
   input: {
     backgroundColor: '#111022',
     borderColor: '#35305c',
@@ -627,15 +606,6 @@ const styles = StyleSheet.create({
     minHeight: 52,
     paddingHorizontal: 14,
   },
-  priorityComposerButton: {
-    alignItems: 'center',
-    borderRadius: 8,
-    borderWidth: 1,
-    minHeight: 52,
-    justifyContent: 'center',
-    minWidth: 72,
-    paddingHorizontal: 10,
-  },
   lowPriorityChip: {
     backgroundColor: '#09251f',
     borderColor: '#36f59a',
@@ -647,12 +617,6 @@ const styles = StyleSheet.create({
   highPriorityChip: {
     backgroundColor: '#2d102d',
     borderColor: '#ff2bd6',
-  },
-  priorityComposerText: {
-    color: '#f8f7ff',
-    fontSize: 12,
-    fontWeight: '900',
-    textTransform: 'uppercase',
   },
   addButton: {
     alignItems: 'center',
