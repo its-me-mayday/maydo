@@ -14,6 +14,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 type Todo = {
   id: string;
@@ -228,6 +229,7 @@ function TodoRow({
 }
 
 export default function App() {
+  const insets = useSafeAreaInsets();
   const [todos, setTodos] = useState<Todo[]>(initialTodos);
   const [draft, setDraft] = useState('');
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -444,7 +446,12 @@ export default function App() {
           }
         />
 
-        <View style={styles.composer}>
+        <View
+          style={[
+            styles.composer,
+            { paddingBottom: Math.max(insets.bottom, 16) },
+          ]}
+        >
           <TextInput
             value={draft}
             onChangeText={setDraft}
@@ -591,7 +598,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     flexDirection: 'row',
     gap: 10,
-    paddingBottom: 14,
     paddingTop: 10,
   },
   input: {
