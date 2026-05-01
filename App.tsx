@@ -230,8 +230,10 @@ function TodoRow({
 
 export default function App() {
   const insets = useSafeAreaInsets();
+  const draftInputRef = useRef<TextInput>(null);
   const [todos, setTodos] = useState<Todo[]>(initialTodos);
   const [draft, setDraft] = useState('');
+  const [showDictationHint, setShowDictationHint] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingTitle, setEditingTitle] = useState('');
   const [editingPriority, setEditingPriority] =
@@ -299,6 +301,7 @@ export default function App() {
       ...currentTodos,
     ]);
     setDraft('');
+    setShowDictationHint(false);
   };
 
   const toggleTodo = (id: string) => {
@@ -354,6 +357,11 @@ export default function App() {
 
   const cycleEditingPriority = () => {
     setEditingPriority((priority) => nextPriority[priority]);
+  };
+
+  const startDictation = () => {
+    setShowDictationHint(true);
+    draftInputRef.current?.focus();
   };
 
   return (
@@ -452,15 +460,33 @@ export default function App() {
             { paddingBottom: Math.max(insets.bottom, 16) },
           ]}
         >
-          <TextInput
-            value={draft}
-            onChangeText={setDraft}
-            onSubmitEditing={addTodo}
-            placeholder="Scrivi o detta una task"
-            placeholderTextColor="#7c7aa7"
-            returnKeyType="done"
-            style={styles.input}
-          />
+          <View style={styles.composerInputArea}>
+            <TextInput
+              ref={draftInputRef}
+              value={draft}
+              onChangeText={setDraft}
+              onSubmitEditing={addTodo}
+              placeholder="Scrivi o detta una task"
+              placeholderTextColor="#7c7aa7"
+              returnKeyType="done"
+              style={styles.input}
+            />
+            {showDictationHint ? (
+              <Text style={styles.dictationHint}>
+                Tocca il microfono sulla tastiera.
+              </Text>
+            ) : null}
+          </View>
+          <Pressable
+            accessibilityRole="button"
+            onPress={startDictation}
+            style={({ pressed }) => [
+              styles.dictationButton,
+              pressed && styles.dictationButtonPressed,
+            ]}
+          >
+            <Text style={styles.dictationButtonText}>DICTA</Text>
+          </Pressable>
           <Pressable
             accessibilityRole="button"
             onPress={addTodo}
@@ -600,6 +626,10 @@ const styles = StyleSheet.create({
     gap: 10,
     paddingTop: 10,
   },
+  composerInputArea: {
+    flex: 1,
+    gap: 6,
+  },
   input: {
     backgroundColor: '#111022',
     borderColor: '#35305c',
@@ -611,6 +641,30 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     minHeight: 52,
     paddingHorizontal: 14,
+  },
+  dictationHint: {
+    color: '#a8a3d3',
+    fontSize: 12,
+    fontWeight: '700',
+    paddingHorizontal: 2,
+  },
+  dictationButton: {
+    alignItems: 'center',
+    backgroundColor: '#1d1436',
+    borderColor: '#ff2bd6',
+    borderRadius: 8,
+    borderWidth: 1,
+    justifyContent: 'center',
+    minHeight: 52,
+    paddingHorizontal: 10,
+  },
+  dictationButtonPressed: {
+    backgroundColor: '#351438',
+  },
+  dictationButtonText: {
+    color: '#ff79e6',
+    fontSize: 12,
+    fontWeight: '900',
   },
   lowPriorityChip: {
     backgroundColor: '#09251f',
