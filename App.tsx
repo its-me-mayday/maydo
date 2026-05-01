@@ -69,11 +69,25 @@ export default function App() {
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         style={styles.container}
       >
+        <View style={styles.glowTop} />
+        <View style={styles.glowBottom} />
+
         <View style={styles.header}>
-          <Text style={styles.kicker}>Maydo</Text>
-          <Text style={styles.title}>Todo</Text>
+          <View style={styles.brandRow}>
+            <Text style={styles.kicker}>MAYDO</Text>
+            <Text style={styles.statusPill}>LIVE</Text>
+          </View>
+          <Text style={styles.title}>Neon tasks</Text>
+          <View style={styles.progressShell}>
+            <View
+              style={[
+                styles.progressFill,
+                { width: `${todos.length ? (completedCount / todos.length) * 100 : 0}%` },
+              ]}
+            />
+          </View>
           <Text style={styles.subtitle}>
-            {completedCount} completati su {todos.length}
+            {completedCount}/{todos.length} sync completati
           </Text>
         </View>
 
@@ -82,8 +96,8 @@ export default function App() {
             value={draft}
             onChangeText={setDraft}
             onSubmitEditing={addTodo}
-            placeholder="Nuovo todo"
-            placeholderTextColor="#7d858c"
+            placeholder="Inserisci task"
+            placeholderTextColor="#7c7aa7"
             returnKeyType="done"
             style={styles.input}
           />
@@ -95,7 +109,7 @@ export default function App() {
               pressed && styles.addButtonPressed,
             ]}
           >
-            <Text style={styles.addButtonText}>Add</Text>
+            <Text style={styles.addButtonText}>ADD</Text>
           </Pressable>
         </View>
 
@@ -131,14 +145,14 @@ export default function App() {
                   pressed && styles.deleteButtonPressed,
                 ]}
               >
-                <Text style={styles.deleteButtonText}>Delete</Text>
+                <Text style={styles.deleteButtonText}>DEL</Text>
               </Pressable>
             </View>
           )}
           ListEmptyComponent={
             <View style={styles.emptyState}>
-              <Text style={styles.emptyTitle}>Nessun todo</Text>
-              <Text style={styles.emptyText}>Aggiungi il primo elemento.</Text>
+              <Text style={styles.emptyTitle}>Nessun task</Text>
+              <Text style={styles.emptyText}>Aggiungi il primo segnale.</Text>
             </View>
           }
         />
@@ -152,33 +166,89 @@ export default function App() {
 const styles = StyleSheet.create({
   screen: {
     flex: 1,
-    backgroundColor: '#f5f1e8',
+    backgroundColor: '#080712',
   },
   container: {
     flex: 1,
     paddingHorizontal: 20,
     paddingTop: 28,
   },
+  glowTop: {
+    backgroundColor: '#00f5ff',
+    borderRadius: 140,
+    height: 190,
+    opacity: 0.12,
+    position: 'absolute',
+    right: -92,
+    top: -70,
+    width: 190,
+  },
+  glowBottom: {
+    backgroundColor: '#ff2bd6',
+    borderRadius: 150,
+    bottom: 44,
+    height: 210,
+    left: -118,
+    opacity: 0.1,
+    position: 'absolute',
+    width: 210,
+  },
   header: {
-    marginBottom: 24,
+    borderBottomColor: '#262245',
+    borderBottomWidth: 1,
+    marginBottom: 22,
+    paddingBottom: 22,
+  },
+  brandRow: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    marginBottom: 10,
   },
   kicker: {
-    color: '#5f6b57',
+    color: '#00f5ff',
     fontSize: 14,
-    fontWeight: '700',
-    marginBottom: 8,
+    fontWeight: '900',
     textTransform: 'uppercase',
   },
+  statusPill: {
+    backgroundColor: '#1d1436',
+    borderColor: '#ff2bd6',
+    borderRadius: 8,
+    borderWidth: 1,
+    color: '#ff79e6',
+    fontSize: 12,
+    fontWeight: '900',
+    overflow: 'hidden',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+  },
   title: {
-    color: '#1d2528',
-    fontSize: 44,
-    fontWeight: '800',
-    lineHeight: 50,
+    color: '#f8f7ff',
+    fontSize: 42,
+    fontWeight: '900',
+    lineHeight: 48,
+    textTransform: 'uppercase',
+  },
+  progressShell: {
+    backgroundColor: '#141226',
+    borderColor: '#302b55',
+    borderRadius: 8,
+    borderWidth: 1,
+    height: 10,
+    marginTop: 18,
+    overflow: 'hidden',
+  },
+  progressFill: {
+    backgroundColor: '#00f5ff',
+    height: '100%',
   },
   subtitle: {
-    color: '#59656b',
-    fontSize: 16,
-    marginTop: 8,
+    color: '#a8a3d3',
+    fontSize: 14,
+    fontWeight: '700',
+    marginTop: 10,
+    textTransform: 'uppercase',
   },
   composer: {
     alignItems: 'center',
@@ -187,39 +257,40 @@ const styles = StyleSheet.create({
     marginBottom: 18,
   },
   input: {
-    backgroundColor: '#ffffff',
-    borderColor: '#d7d0c3',
+    backgroundColor: '#111022',
+    borderColor: '#35305c',
     borderRadius: 8,
     borderWidth: 1,
-    color: '#1d2528',
+    color: '#f8f7ff',
     flex: 1,
     fontSize: 16,
+    fontWeight: '700',
     minHeight: 52,
     paddingHorizontal: 14,
   },
   addButton: {
     alignItems: 'center',
-    backgroundColor: '#2f5d50',
+    backgroundColor: '#00f5ff',
     borderRadius: 8,
     justifyContent: 'center',
     minHeight: 52,
     paddingHorizontal: 18,
   },
   addButtonPressed: {
-    backgroundColor: '#24483e',
+    backgroundColor: '#78fbff',
   },
   addButtonText: {
-    color: '#ffffff',
+    color: '#080712',
     fontSize: 16,
-    fontWeight: '700',
+    fontWeight: '900',
   },
   listContent: {
     paddingBottom: 28,
   },
   todoRow: {
     alignItems: 'center',
-    backgroundColor: '#ffffff',
-    borderColor: '#ded6c9',
+    backgroundColor: '#111022',
+    borderColor: '#302b55',
     borderRadius: 8,
     borderWidth: 1,
     flexDirection: 'row',
@@ -231,7 +302,8 @@ const styles = StyleSheet.create({
   },
   checkbox: {
     alignItems: 'center',
-    borderColor: '#8d9791',
+    backgroundColor: '#080712',
+    borderColor: '#00f5ff',
     borderRadius: 8,
     borderWidth: 2,
     height: 28,
@@ -239,8 +311,8 @@ const styles = StyleSheet.create({
     width: 28,
   },
   checkboxDone: {
-    backgroundColor: '#2f5d50',
-    borderColor: '#2f5d50',
+    backgroundColor: '#ff2bd6',
+    borderColor: '#ff2bd6',
   },
   checkmark: {
     color: '#ffffff',
@@ -254,17 +326,18 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   todoText: {
-    color: '#1d2528',
+    color: '#f8f7ff',
     fontSize: 16,
-    fontWeight: '600',
+    fontWeight: '800',
   },
   todoDone: {
-    color: '#7a8480',
+    color: '#7c7aa7',
     textDecorationLine: 'line-through',
   },
   deleteButton: {
     alignItems: 'center',
-    borderColor: '#d9b4a8',
+    backgroundColor: '#1a1025',
+    borderColor: '#ff2bd6',
     borderRadius: 8,
     borderWidth: 1,
     justifyContent: 'center',
@@ -272,24 +345,24 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
   },
   deleteButtonPressed: {
-    backgroundColor: '#f5dfd8',
+    backgroundColor: '#351438',
   },
   deleteButtonText: {
-    color: '#8f3f2f',
+    color: '#ff79e6',
     fontSize: 13,
-    fontWeight: '700',
+    fontWeight: '900',
   },
   emptyState: {
     alignItems: 'center',
     paddingVertical: 44,
   },
   emptyTitle: {
-    color: '#1d2528',
+    color: '#f8f7ff',
     fontSize: 18,
-    fontWeight: '700',
+    fontWeight: '900',
   },
   emptyText: {
-    color: '#59656b',
+    color: '#a8a3d3',
     fontSize: 15,
     marginTop: 6,
   },
