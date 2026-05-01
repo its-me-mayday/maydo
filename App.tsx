@@ -17,14 +17,31 @@ type Todo = {
   id: string;
   title: string;
   done: boolean;
+  priority: Priority;
 };
 
 type Filter = 'all' | 'active' | 'done';
+type Priority = 'low' | 'medium' | 'high';
 
 const initialTodos: Todo[] = [
-  { id: '1', title: 'Definire la prima schermata', done: true },
-  { id: '2', title: 'Aggiungere un nuovo todo', done: false },
-  { id: '3', title: 'Provare l’app con Expo Go', done: false },
+  {
+    id: '1',
+    title: 'Definire la prima schermata',
+    done: true,
+    priority: 'medium',
+  },
+  {
+    id: '2',
+    title: 'Aggiungere un nuovo todo',
+    done: false,
+    priority: 'high',
+  },
+  {
+    id: '3',
+    title: 'Provare l’app con Expo Go',
+    done: false,
+    priority: 'low',
+  },
 ];
 
 const storageKey = 'maydo.todos.v1';
@@ -35,11 +52,26 @@ const filters: { label: string; value: Filter }[] = [
   { label: 'Done', value: 'done' },
 ];
 
+const priorities: { label: string; value: Priority }[] = [
+  { label: 'Low', value: 'low' },
+  { label: 'Mid', value: 'medium' },
+  { label: 'High', value: 'high' },
+];
+
+const normalizeTodos = (todos: Todo[]) =>
+  todos.map((todo) => ({
+    ...todo,
+    priority: todo.priority ?? 'medium',
+  }));
+
 export default function App() {
   const [todos, setTodos] = useState<Todo[]>(initialTodos);
   const [draft, setDraft] = useState('');
+  const [draftPriority, setDraftPriority] = useState<Priority>('medium');
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingTitle, setEditingTitle] = useState('');
+  const [editingPriority, setEditingPriority] =
+    useState<Priority>('medium');
   const [filter, setFilter] = useState<Filter>('all');
   const [isReady, setIsReady] = useState(false);
 
@@ -49,7 +81,7 @@ export default function App() {
         const storedTodos = await AsyncStorage.getItem(storageKey);
 
         if (storedTodos) {
-          setTodos(JSON.parse(storedTodos) as Todo[]);
+          setTodos(normalizeTodos(JSON.parse(storedTodos) as Todo[]));
         }
       } catch {
         setTodos(initialTodos);
@@ -98,6 +130,7 @@ export default function App() {
         id: String(Date.now()),
         title,
         done: false,
+        priority: draftPriority,
       },
       ...currentTodos,
     ]);
@@ -128,11 +161,13 @@ export default function App() {
   const startEditing = (todo: Todo) => {
     setEditingId(todo.id);
     setEditingTitle(todo.title);
+    setEditingPriority(todo.priority);
   };
 
   const cancelEditing = () => {
     setEditingId(null);
     setEditingTitle('');
+    setEditingPriority('medium');
   };
 
   const saveEditing = () => {
@@ -145,7 +180,9 @@ export default function App() {
 
     setTodos((currentTodos) =>
       currentTodos.map((todo) =>
-        todo.id === editingId ? { ...todo, title } : todo
+        todo.id === editingId
+          ? { ...todo, title, priority: editingPriority }
+          : todo
       )
     );
     cancelEditing();
@@ -215,6 +252,12 @@ export default function App() {
 
             return (
               <View style={[styles.todoRow, isEditing && styles.todoRowEditing]}>
+                <View
+                  style={[
+                    styles.priorityRail,
+                    styles[`${item.priority}PriorityRail`],
+                  ]}
+                />
                 <Pressable
                   accessibilityRole="checkbox"
                   accessibilityState={{ checked: item.done }}
@@ -225,22 +268,59 @@ export default function App() {
                 </Pressable>
 
                 {isEditing ? (
-                  <TextInput
-                    autoFocus
-                    value={editingTitle}
-                    onChangeText={setEditingTitle}
-                    onSubmitEditing={saveEditing}
-                    placeholder="Modifica task"
-                    placeholderTextColor="#7c7aa7"
-                    returnKeyType="done"
-                    style={styles.editInput}
-                  />
+                  <View style={styles.editPanel}>
+                    <TextInput
+                      autoFocus
+                      value={editingTitle}
+                      onChangeText={setEditingTitle}
+                      onSubmitEditing={saveEditing}
+                      placeholder="Modifica task"
+                      placeholderTextColor="#7c7aa7"
+                      returnKeyType="done"
+                      style={styles.editInput}
+                    />
+                    <View style={styles.priorityPicker}>
+                      {priorities.map((priority) => {
+                        const isSelected = editingPriority === priority.value;
+
+                        return (
+                          <Pressable
+                            key={priority.value}
+                            onPress={() => setEditingPriority(priority.value)}
+                            style={[
+                              styles.priorityChip,
+                              isSelected && styles.priorityChipSelected,
+                              isSelected &&
+                                styles[`${priority.value}PriorityChip`],
+                            ]}
+                          >
+                            <Text
+                              style={[
+                                styles.priorityChipText,
+                                isSelected && styles.priorityChipTextSelected,
+                              ]}
+                            >
+                              {priority.label}
+                            </Text>
+                          </Pressable>
+                        );
+                      })}
+                    </View>
+                  </View>
                 ) : (
                   <Pressable
                     onPress={() => toggleTodo(item.id)}
                     onLongPress={() => startEditing(item)}
                     style={styles.todoTextButton}
                   >
+                    <Text
+                      style={[
+                        styles.priorityLabel,
+                        styles[`${item.priority}PriorityLabel`],
+                      ]}
+                    >
+                      {item.priority}
+                    </Text>
                     <Text
                       style={[styles.todoText, item.done && styles.todoDone]}
                     >
@@ -316,15 +396,43 @@ export default function App() {
         />
 
         <View style={styles.composer}>
-          <TextInput
-            value={draft}
-            onChangeText={setDraft}
-            onSubmitEditing={addTodo}
-            placeholder="Inserisci task"
-            placeholderTextColor="#7c7aa7"
-            returnKeyType="done"
-            style={styles.input}
-          />
+          <View style={styles.inputStack}>
+            <TextInput
+              value={draft}
+              onChangeText={setDraft}
+              onSubmitEditing={addTodo}
+              placeholder="Inserisci task"
+              placeholderTextColor="#7c7aa7"
+              returnKeyType="done"
+              style={styles.input}
+            />
+            <View style={styles.priorityPicker}>
+              {priorities.map((priority) => {
+                const isSelected = draftPriority === priority.value;
+
+                return (
+                  <Pressable
+                    key={priority.value}
+                    onPress={() => setDraftPriority(priority.value)}
+                    style={[
+                      styles.priorityChip,
+                      isSelected && styles.priorityChipSelected,
+                      isSelected && styles[`${priority.value}PriorityChip`],
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.priorityChipText,
+                        isSelected && styles.priorityChipTextSelected,
+                      ]}
+                    >
+                      {priority.label}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          </View>
           <Pressable
             accessibilityRole="button"
             onPress={addTodo}
@@ -465,6 +573,10 @@ const styles = StyleSheet.create({
     paddingBottom: 14,
     paddingTop: 10,
   },
+  inputStack: {
+    flex: 1,
+    gap: 8,
+  },
   input: {
     backgroundColor: '#111022',
     borderColor: '#35305c',
@@ -476,6 +588,44 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     minHeight: 52,
     paddingHorizontal: 14,
+  },
+  priorityPicker: {
+    flexDirection: 'row',
+    gap: 6,
+  },
+  priorityChip: {
+    alignItems: 'center',
+    backgroundColor: '#111022',
+    borderColor: '#302b55',
+    borderRadius: 8,
+    borderWidth: 1,
+    flex: 1,
+    minHeight: 28,
+    justifyContent: 'center',
+  },
+  priorityChipSelected: {
+    borderColor: '#f8f7ff',
+  },
+  lowPriorityChip: {
+    backgroundColor: '#09251f',
+    borderColor: '#36f59a',
+  },
+  mediumPriorityChip: {
+    backgroundColor: '#1b1733',
+    borderColor: '#00f5ff',
+  },
+  highPriorityChip: {
+    backgroundColor: '#2d102d',
+    borderColor: '#ff2bd6',
+  },
+  priorityChipText: {
+    color: '#7c7aa7',
+    fontSize: 11,
+    fontWeight: '900',
+    textTransform: 'uppercase',
+  },
+  priorityChipTextSelected: {
+    color: '#f8f7ff',
   },
   addButton: {
     alignItems: 'center',
@@ -509,6 +659,20 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 10,
   },
+  priorityRail: {
+    borderRadius: 4,
+    height: 42,
+    width: 4,
+  },
+  lowPriorityRail: {
+    backgroundColor: '#36f59a',
+  },
+  mediumPriorityRail: {
+    backgroundColor: '#00f5ff',
+  },
+  highPriorityRail: {
+    backgroundColor: '#ff2bd6',
+  },
   todoRowEditing: {
     alignItems: 'stretch',
     borderColor: '#00f5ff',
@@ -538,6 +702,21 @@ const styles = StyleSheet.create({
     minHeight: 40,
     justifyContent: 'center',
   },
+  priorityLabel: {
+    fontSize: 11,
+    fontWeight: '900',
+    marginBottom: 3,
+    textTransform: 'uppercase',
+  },
+  lowPriorityLabel: {
+    color: '#36f59a',
+  },
+  mediumPriorityLabel: {
+    color: '#00f5ff',
+  },
+  highPriorityLabel: {
+    color: '#ff79e6',
+  },
   todoText: {
     color: '#f8f7ff',
     fontSize: 16,
@@ -558,6 +737,10 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     minHeight: 40,
     paddingHorizontal: 10,
+  },
+  editPanel: {
+    flex: 1,
+    gap: 8,
   },
   rowActions: {
     flexDirection: 'row',
