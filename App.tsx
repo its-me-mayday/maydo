@@ -1,9 +1,11 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Animated,
   FlatList,
   KeyboardAvoidingView,
+  PanResponder,
   Platform,
   Pressable,
   SafeAreaView,
@@ -52,17 +54,178 @@ const filters: { label: string; value: Filter }[] = [
   { label: 'Done', value: 'done' },
 ];
 
-const priorities: { label: string; value: Priority }[] = [
-  { label: 'Low', value: 'low' },
-  { label: 'Mid', value: 'medium' },
-  { label: 'High', value: 'high' },
-];
+const nextPriority: Record<Priority, Priority> = {
+  low: 'medium',
+  medium: 'high',
+  high: 'low',
+};
 
 const normalizeTodos = (todos: Todo[]) =>
   todos.map((todo) => ({
     ...todo,
     priority: todo.priority ?? 'medium',
   }));
+
+type TodoRowProps = {
+  editingId: string | null;
+  editingPriority: Priority;
+  editingTitle: string;
+  item: Todo;
+  onCancelEditing: () => void;
+  onCycleEditingPriority: () => void;
+  onEditingTitleChange: (title: string) => void;
+  onRemove: (id: string) => void;
+  onSaveEditing: () => void;
+  onStartEditing: (todo: Todo) => void;
+  onToggle: (id: string) => void;
+};
+
+function TodoRow({
+  editingId,
+  editingPriority,
+  editingTitle,
+  item,
+  onCancelEditing,
+  onCycleEditingPriority,
+  onEditingTitleChange,
+  onRemove,
+  onSaveEditing,
+  onStartEditing,
+  onToggle,
+}: TodoRowProps) {
+  const translateX = useRef(new Animated.Value(0)).current;
+  const isEditing = editingId === item.id;
+
+  const panResponder = useMemo(
+    () =>
+      PanResponder.create({
+      onMoveShouldSetPanResponder: (_, gestureState) =>
+        !isEditing &&
+        gestureState.dx < -12 &&
+        Math.abs(gestureState.dx) > Math.abs(gestureState.dy),
+      onPanResponderMove: (_, gestureState) => {
+        translateX.setValue(Math.max(-112, Math.min(0, gestureState.dx)));
+      },
+      onPanResponderRelease: (_, gestureState) => {
+        if (gestureState.dx < -82) {
+          Animated.timing(translateX, {
+            duration: 140,
+            toValue: -140,
+            useNativeDriver: true,
+          }).start(() => onRemove(item.id));
+          return;
+        }
+
+        Animated.spring(translateX, {
+          toValue: 0,
+          useNativeDriver: true,
+        }).start();
+      },
+      }),
+    [isEditing, item.id, onRemove, translateX]
+  );
+
+  return (
+    <View style={styles.swipeShell}>
+      {!isEditing ? (
+        <View style={styles.swipeAction}>
+          <Text style={styles.swipeActionText}>DEL</Text>
+        </View>
+      ) : null}
+
+      <Animated.View
+        style={{ transform: [{ translateX }] }}
+        {...panResponder.panHandlers}
+      >
+        <View style={[styles.todoRow, isEditing && styles.todoRowEditing]}>
+          <View
+            style={[
+              styles.priorityRail,
+              styles[`${item.priority}PriorityRail`],
+            ]}
+          />
+          <Pressable
+            accessibilityRole="checkbox"
+            accessibilityState={{ checked: item.done }}
+            onPress={() => onToggle(item.id)}
+            style={[styles.checkbox, item.done && styles.checkboxDone]}
+          >
+            {item.done ? <Text style={styles.checkmark}>✓</Text> : null}
+          </Pressable>
+
+          {isEditing ? (
+            <View style={styles.editPanel}>
+              <TextInput
+                autoFocus
+                value={editingTitle}
+                onChangeText={onEditingTitleChange}
+                onSubmitEditing={onSaveEditing}
+                placeholder="Modifica task"
+                placeholderTextColor="#7c7aa7"
+                returnKeyType="done"
+                style={styles.editInput}
+              />
+              <Pressable
+                onPress={onCycleEditingPriority}
+                style={[
+                  styles.priorityInlineButton,
+                  styles[`${editingPriority}PriorityChip`],
+                ]}
+              >
+                <Text style={styles.priorityInlineText}>
+                  {editingPriority}
+                </Text>
+              </Pressable>
+            </View>
+          ) : (
+            <Pressable
+              onPress={() => onToggle(item.id)}
+              onLongPress={() => onStartEditing(item)}
+              style={styles.todoTextButton}
+            >
+              <Text
+                style={[
+                  styles.priorityLabel,
+                  styles[`${item.priority}PriorityLabel`],
+                ]}
+              >
+                {item.priority}
+              </Text>
+              <Text style={[styles.todoText, item.done && styles.todoDone]}>
+                {item.title}
+              </Text>
+            </Pressable>
+          )}
+
+          {isEditing ? (
+            <View style={styles.editActions}>
+              <Pressable
+                accessibilityRole="button"
+                onPress={onSaveEditing}
+                style={({ pressed }) => [
+                  styles.saveButton,
+                  pressed && styles.saveButtonPressed,
+                ]}
+              >
+                <Text style={styles.saveButtonText}>OK</Text>
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                onPress={onCancelEditing}
+                style={({ pressed }) => [
+                  styles.cancelButton,
+                  pressed && styles.cancelButtonPressed,
+                ]}
+              >
+                <Text style={styles.cancelButtonText}>X</Text>
+              </Pressable>
+            </View>
+          ) : null}
+        </View>
+      </Animated.View>
+    </View>
+  );
+}
 
 export default function App() {
   const [todos, setTodos] = useState<Todo[]>(initialTodos);
@@ -188,6 +351,14 @@ export default function App() {
     cancelEditing();
   };
 
+  const cycleDraftPriority = () => {
+    setDraftPriority((priority) => nextPriority[priority]);
+  };
+
+  const cycleEditingPriority = () => {
+    setEditingPriority((priority) => nextPriority[priority]);
+  };
+
   return (
     <SafeAreaView style={styles.screen}>
       <KeyboardAvoidingView
@@ -247,138 +418,21 @@ export default function App() {
           data={filteredTodos}
           keyExtractor={(item) => item.id}
           contentContainerStyle={styles.listContent}
-          renderItem={({ item }) => {
-            const isEditing = editingId === item.id;
-
-            return (
-              <View style={[styles.todoRow, isEditing && styles.todoRowEditing]}>
-                <View
-                  style={[
-                    styles.priorityRail,
-                    styles[`${item.priority}PriorityRail`],
-                  ]}
-                />
-                <Pressable
-                  accessibilityRole="checkbox"
-                  accessibilityState={{ checked: item.done }}
-                  onPress={() => toggleTodo(item.id)}
-                  style={[styles.checkbox, item.done && styles.checkboxDone]}
-                >
-                  {item.done ? <Text style={styles.checkmark}>✓</Text> : null}
-                </Pressable>
-
-                {isEditing ? (
-                  <View style={styles.editPanel}>
-                    <TextInput
-                      autoFocus
-                      value={editingTitle}
-                      onChangeText={setEditingTitle}
-                      onSubmitEditing={saveEditing}
-                      placeholder="Modifica task"
-                      placeholderTextColor="#7c7aa7"
-                      returnKeyType="done"
-                      style={styles.editInput}
-                    />
-                    <View style={styles.priorityPicker}>
-                      {priorities.map((priority) => {
-                        const isSelected = editingPriority === priority.value;
-
-                        return (
-                          <Pressable
-                            key={priority.value}
-                            onPress={() => setEditingPriority(priority.value)}
-                            style={[
-                              styles.priorityChip,
-                              isSelected && styles.priorityChipSelected,
-                              isSelected &&
-                                styles[`${priority.value}PriorityChip`],
-                            ]}
-                          >
-                            <Text
-                              style={[
-                                styles.priorityChipText,
-                                isSelected && styles.priorityChipTextSelected,
-                              ]}
-                            >
-                              {priority.label}
-                            </Text>
-                          </Pressable>
-                        );
-                      })}
-                    </View>
-                  </View>
-                ) : (
-                  <Pressable
-                    onPress={() => toggleTodo(item.id)}
-                    onLongPress={() => startEditing(item)}
-                    style={styles.todoTextButton}
-                  >
-                    <Text
-                      style={[
-                        styles.priorityLabel,
-                        styles[`${item.priority}PriorityLabel`],
-                      ]}
-                    >
-                      {item.priority}
-                    </Text>
-                    <Text
-                      style={[styles.todoText, item.done && styles.todoDone]}
-                    >
-                      {item.title}
-                    </Text>
-                  </Pressable>
-                )}
-
-                {isEditing ? (
-                  <View style={styles.editActions}>
-                    <Pressable
-                      accessibilityRole="button"
-                      onPress={saveEditing}
-                      style={({ pressed }) => [
-                        styles.saveButton,
-                        pressed && styles.saveButtonPressed,
-                      ]}
-                    >
-                      <Text style={styles.saveButtonText}>SAVE</Text>
-                    </Pressable>
-                    <Pressable
-                      accessibilityRole="button"
-                      onPress={cancelEditing}
-                      style={({ pressed }) => [
-                        styles.cancelButton,
-                        pressed && styles.cancelButtonPressed,
-                      ]}
-                    >
-                      <Text style={styles.cancelButtonText}>CANCEL</Text>
-                    </Pressable>
-                  </View>
-                ) : (
-                  <View style={styles.rowActions}>
-                    <Pressable
-                      accessibilityRole="button"
-                      onPress={() => startEditing(item)}
-                      style={({ pressed }) => [
-                        styles.editButton,
-                        pressed && styles.editButtonPressed,
-                      ]}
-                    >
-                      <Text style={styles.editButtonText}>EDIT</Text>
-                    </Pressable>
-                    <Pressable
-                      accessibilityRole="button"
-                      onPress={() => removeTodo(item.id)}
-                      style={({ pressed }) => [
-                        styles.deleteButton,
-                        pressed && styles.deleteButtonPressed,
-                      ]}
-                    >
-                      <Text style={styles.deleteButtonText}>DEL</Text>
-                    </Pressable>
-                  </View>
-                )}
-              </View>
-            );
-          }}
+          renderItem={({ item }) => (
+            <TodoRow
+              editingId={editingId}
+              editingPriority={editingPriority}
+              editingTitle={editingTitle}
+              item={item}
+              onCancelEditing={cancelEditing}
+              onCycleEditingPriority={cycleEditingPriority}
+              onEditingTitleChange={setEditingTitle}
+              onRemove={removeTodo}
+              onSaveEditing={saveEditing}
+              onStartEditing={startEditing}
+              onToggle={toggleTodo}
+            />
+          )}
           ListEmptyComponent={
             <View style={styles.emptyState}>
               <Text style={styles.emptyTitle}>
@@ -406,33 +460,17 @@ export default function App() {
               returnKeyType="done"
               style={styles.input}
             />
-            <View style={styles.priorityPicker}>
-              {priorities.map((priority) => {
-                const isSelected = draftPriority === priority.value;
-
-                return (
-                  <Pressable
-                    key={priority.value}
-                    onPress={() => setDraftPriority(priority.value)}
-                    style={[
-                      styles.priorityChip,
-                      isSelected && styles.priorityChipSelected,
-                      isSelected && styles[`${priority.value}PriorityChip`],
-                    ]}
-                  >
-                    <Text
-                      style={[
-                        styles.priorityChipText,
-                        isSelected && styles.priorityChipTextSelected,
-                      ]}
-                    >
-                      {priority.label}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </View>
           </View>
+          <Pressable
+            accessibilityRole="button"
+            onPress={cycleDraftPriority}
+            style={[
+              styles.priorityComposerButton,
+              styles[`${draftPriority}PriorityChip`],
+            ]}
+          >
+            <Text style={styles.priorityComposerText}>{draftPriority}</Text>
+          </Pressable>
           <Pressable
             accessibilityRole="button"
             onPress={addTodo}
@@ -589,22 +627,14 @@ const styles = StyleSheet.create({
     minHeight: 52,
     paddingHorizontal: 14,
   },
-  priorityPicker: {
-    flexDirection: 'row',
-    gap: 6,
-  },
-  priorityChip: {
+  priorityComposerButton: {
     alignItems: 'center',
-    backgroundColor: '#111022',
-    borderColor: '#302b55',
     borderRadius: 8,
     borderWidth: 1,
-    flex: 1,
-    minHeight: 28,
+    minHeight: 52,
     justifyContent: 'center',
-  },
-  priorityChipSelected: {
-    borderColor: '#f8f7ff',
+    minWidth: 72,
+    paddingHorizontal: 10,
   },
   lowPriorityChip: {
     backgroundColor: '#09251f',
@@ -618,14 +648,11 @@ const styles = StyleSheet.create({
     backgroundColor: '#2d102d',
     borderColor: '#ff2bd6',
   },
-  priorityChipText: {
-    color: '#7c7aa7',
-    fontSize: 11,
+  priorityComposerText: {
+    color: '#f8f7ff',
+    fontSize: 12,
     fontWeight: '900',
     textTransform: 'uppercase',
-  },
-  priorityChipTextSelected: {
-    color: '#f8f7ff',
   },
   addButton: {
     alignItems: 'center',
@@ -646,6 +673,28 @@ const styles = StyleSheet.create({
   listContent: {
     paddingBottom: 18,
   },
+  swipeShell: {
+    marginBottom: 10,
+  },
+  swipeAction: {
+    alignItems: 'flex-end',
+    backgroundColor: '#2d102d',
+    borderColor: '#ff2bd6',
+    borderRadius: 8,
+    borderWidth: 1,
+    bottom: 0,
+    justifyContent: 'center',
+    paddingRight: 18,
+    position: 'absolute',
+    right: 0,
+    top: 0,
+    width: 118,
+  },
+  swipeActionText: {
+    color: '#ff79e6',
+    fontSize: 13,
+    fontWeight: '900',
+  },
   todoRow: {
     alignItems: 'center',
     backgroundColor: '#111022',
@@ -654,7 +703,6 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     flexDirection: 'row',
     gap: 12,
-    marginBottom: 10,
     minHeight: 64,
     paddingHorizontal: 12,
     paddingVertical: 10,
@@ -742,31 +790,23 @@ const styles = StyleSheet.create({
     flex: 1,
     gap: 8,
   },
-  rowActions: {
-    flexDirection: 'row',
-    gap: 6,
-  },
   editActions: {
     gap: 6,
     justifyContent: 'center',
   },
-  editButton: {
+  priorityInlineButton: {
     alignItems: 'center',
-    backgroundColor: '#101b2e',
-    borderColor: '#00f5ff',
     borderRadius: 8,
     borderWidth: 1,
     justifyContent: 'center',
-    minHeight: 38,
-    paddingHorizontal: 9,
+    minHeight: 30,
+    paddingHorizontal: 10,
   },
-  editButtonPressed: {
-    backgroundColor: '#143346',
-  },
-  editButtonText: {
-    color: '#00f5ff',
-    fontSize: 12,
+  priorityInlineText: {
+    color: '#f8f7ff',
+    fontSize: 11,
     fontWeight: '900',
+    textTransform: 'uppercase',
   },
   saveButton: {
     alignItems: 'center',
@@ -800,24 +840,6 @@ const styles = StyleSheet.create({
   cancelButtonText: {
     color: '#a8a3d3',
     fontSize: 11,
-    fontWeight: '900',
-  },
-  deleteButton: {
-    alignItems: 'center',
-    backgroundColor: '#1a1025',
-    borderColor: '#ff2bd6',
-    borderRadius: 8,
-    borderWidth: 1,
-    justifyContent: 'center',
-    minHeight: 38,
-    paddingHorizontal: 9,
-  },
-  deleteButtonPressed: {
-    backgroundColor: '#351438',
-  },
-  deleteButtonText: {
-    color: '#ff79e6',
-    fontSize: 13,
     fontWeight: '900',
   },
   emptyState: {
