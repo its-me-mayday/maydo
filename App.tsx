@@ -38,6 +38,8 @@ const filters: { label: string; value: Filter }[] = [
 export default function App() {
   const [todos, setTodos] = useState<Todo[]>(initialTodos);
   const [draft, setDraft] = useState('');
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editingTitle, setEditingTitle] = useState('');
   const [filter, setFilter] = useState<Filter>('all');
   const [isReady, setIsReady] = useState(false);
 
@@ -103,6 +105,10 @@ export default function App() {
   };
 
   const toggleTodo = (id: string) => {
+    if (editingId === id) {
+      return;
+    }
+
     setTodos((currentTodos) =>
       currentTodos.map((todo) =>
         todo.id === id ? { ...todo, done: !todo.done } : todo
@@ -111,7 +117,38 @@ export default function App() {
   };
 
   const removeTodo = (id: string) => {
+    if (editingId === id) {
+      setEditingId(null);
+      setEditingTitle('');
+    }
+
     setTodos((currentTodos) => currentTodos.filter((todo) => todo.id !== id));
+  };
+
+  const startEditing = (todo: Todo) => {
+    setEditingId(todo.id);
+    setEditingTitle(todo.title);
+  };
+
+  const cancelEditing = () => {
+    setEditingId(null);
+    setEditingTitle('');
+  };
+
+  const saveEditing = () => {
+    const title = editingTitle.trim();
+
+    if (!editingId || !title) {
+      cancelEditing();
+      return;
+    }
+
+    setTodos((currentTodos) =>
+      currentTodos.map((todo) =>
+        todo.id === editingId ? { ...todo, title } : todo
+      )
+    );
+    cancelEditing();
   };
 
   return (
@@ -125,7 +162,7 @@ export default function App() {
 
         <View style={styles.header}>
           <View style={styles.brandRow}>
-            <Text style={styles.kicker}>MAYDO</Text>
+            <Text style={styles.kicker}>TASK SYSTEM</Text>
             <Text style={styles.statusPill}>LIVE</Text>
           </View>
           <Text style={styles.title}>Maydo</Text>
@@ -173,38 +210,95 @@ export default function App() {
           data={filteredTodos}
           keyExtractor={(item) => item.id}
           contentContainerStyle={styles.listContent}
-          renderItem={({ item }) => (
-            <View style={styles.todoRow}>
-              <Pressable
-                accessibilityRole="checkbox"
-                accessibilityState={{ checked: item.done }}
-                onPress={() => toggleTodo(item.id)}
-                style={[styles.checkbox, item.done && styles.checkboxDone]}
-              >
-                {item.done ? <Text style={styles.checkmark}>✓</Text> : null}
-              </Pressable>
+          renderItem={({ item }) => {
+            const isEditing = editingId === item.id;
 
-              <Pressable
-                onPress={() => toggleTodo(item.id)}
-                style={styles.todoTextButton}
-              >
-                <Text style={[styles.todoText, item.done && styles.todoDone]}>
-                  {item.title}
-                </Text>
-              </Pressable>
+            return (
+              <View style={[styles.todoRow, isEditing && styles.todoRowEditing]}>
+                <Pressable
+                  accessibilityRole="checkbox"
+                  accessibilityState={{ checked: item.done }}
+                  onPress={() => toggleTodo(item.id)}
+                  style={[styles.checkbox, item.done && styles.checkboxDone]}
+                >
+                  {item.done ? <Text style={styles.checkmark}>✓</Text> : null}
+                </Pressable>
 
-              <Pressable
-                accessibilityRole="button"
-                onPress={() => removeTodo(item.id)}
-                style={({ pressed }) => [
-                  styles.deleteButton,
-                  pressed && styles.deleteButtonPressed,
-                ]}
-              >
-                <Text style={styles.deleteButtonText}>DEL</Text>
-              </Pressable>
-            </View>
-          )}
+                {isEditing ? (
+                  <TextInput
+                    autoFocus
+                    value={editingTitle}
+                    onChangeText={setEditingTitle}
+                    onSubmitEditing={saveEditing}
+                    placeholder="Modifica task"
+                    placeholderTextColor="#7c7aa7"
+                    returnKeyType="done"
+                    style={styles.editInput}
+                  />
+                ) : (
+                  <Pressable
+                    onPress={() => toggleTodo(item.id)}
+                    onLongPress={() => startEditing(item)}
+                    style={styles.todoTextButton}
+                  >
+                    <Text
+                      style={[styles.todoText, item.done && styles.todoDone]}
+                    >
+                      {item.title}
+                    </Text>
+                  </Pressable>
+                )}
+
+                {isEditing ? (
+                  <View style={styles.editActions}>
+                    <Pressable
+                      accessibilityRole="button"
+                      onPress={saveEditing}
+                      style={({ pressed }) => [
+                        styles.saveButton,
+                        pressed && styles.saveButtonPressed,
+                      ]}
+                    >
+                      <Text style={styles.saveButtonText}>SAVE</Text>
+                    </Pressable>
+                    <Pressable
+                      accessibilityRole="button"
+                      onPress={cancelEditing}
+                      style={({ pressed }) => [
+                        styles.cancelButton,
+                        pressed && styles.cancelButtonPressed,
+                      ]}
+                    >
+                      <Text style={styles.cancelButtonText}>CANCEL</Text>
+                    </Pressable>
+                  </View>
+                ) : (
+                  <View style={styles.rowActions}>
+                    <Pressable
+                      accessibilityRole="button"
+                      onPress={() => startEditing(item)}
+                      style={({ pressed }) => [
+                        styles.editButton,
+                        pressed && styles.editButtonPressed,
+                      ]}
+                    >
+                      <Text style={styles.editButtonText}>EDIT</Text>
+                    </Pressable>
+                    <Pressable
+                      accessibilityRole="button"
+                      onPress={() => removeTodo(item.id)}
+                      style={({ pressed }) => [
+                        styles.deleteButton,
+                        pressed && styles.deleteButtonPressed,
+                      ]}
+                    >
+                      <Text style={styles.deleteButtonText}>DEL</Text>
+                    </Pressable>
+                  </View>
+                )}
+              </View>
+            );
+          }}
           ListEmptyComponent={
             <View style={styles.emptyState}>
               <Text style={styles.emptyTitle}>
@@ -415,6 +509,10 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 10,
   },
+  todoRowEditing: {
+    alignItems: 'stretch',
+    borderColor: '#00f5ff',
+  },
   checkbox: {
     alignItems: 'center',
     backgroundColor: '#080712',
@@ -449,6 +547,78 @@ const styles = StyleSheet.create({
     color: '#7c7aa7',
     textDecorationLine: 'line-through',
   },
+  editInput: {
+    backgroundColor: '#080712',
+    borderColor: '#35305c',
+    borderRadius: 8,
+    borderWidth: 1,
+    color: '#f8f7ff',
+    flex: 1,
+    fontSize: 16,
+    fontWeight: '800',
+    minHeight: 40,
+    paddingHorizontal: 10,
+  },
+  rowActions: {
+    flexDirection: 'row',
+    gap: 6,
+  },
+  editActions: {
+    gap: 6,
+    justifyContent: 'center',
+  },
+  editButton: {
+    alignItems: 'center',
+    backgroundColor: '#101b2e',
+    borderColor: '#00f5ff',
+    borderRadius: 8,
+    borderWidth: 1,
+    justifyContent: 'center',
+    minHeight: 38,
+    paddingHorizontal: 9,
+  },
+  editButtonPressed: {
+    backgroundColor: '#143346',
+  },
+  editButtonText: {
+    color: '#00f5ff',
+    fontSize: 12,
+    fontWeight: '900',
+  },
+  saveButton: {
+    alignItems: 'center',
+    backgroundColor: '#00f5ff',
+    borderRadius: 8,
+    justifyContent: 'center',
+    minHeight: 34,
+    paddingHorizontal: 9,
+  },
+  saveButtonPressed: {
+    backgroundColor: '#78fbff',
+  },
+  saveButtonText: {
+    color: '#080712',
+    fontSize: 11,
+    fontWeight: '900',
+  },
+  cancelButton: {
+    alignItems: 'center',
+    backgroundColor: '#1a1025',
+    borderColor: '#302b55',
+    borderRadius: 8,
+    borderWidth: 1,
+    justifyContent: 'center',
+    minHeight: 34,
+    paddingHorizontal: 9,
+  },
+  cancelButtonPressed: {
+    backgroundColor: '#262245',
+  },
+  cancelButtonText: {
+    color: '#a8a3d3',
+    fontSize: 11,
+    fontWeight: '900',
+  },
   deleteButton: {
     alignItems: 'center',
     backgroundColor: '#1a1025',
@@ -457,7 +627,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     justifyContent: 'center',
     minHeight: 38,
-    paddingHorizontal: 10,
+    paddingHorizontal: 9,
   },
   deleteButtonPressed: {
     backgroundColor: '#351438',
