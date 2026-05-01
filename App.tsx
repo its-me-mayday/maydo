@@ -1,5 +1,6 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { StatusBar } from 'expo-status-bar';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   FlatList,
   KeyboardAvoidingView,
@@ -18,20 +19,70 @@ type Todo = {
   done: boolean;
 };
 
+type Filter = 'all' | 'active' | 'done';
+
 const initialTodos: Todo[] = [
   { id: '1', title: 'Definire la prima schermata', done: true },
   { id: '2', title: 'Aggiungere un nuovo todo', done: false },
   { id: '3', title: 'Provare l’app con Expo Go', done: false },
 ];
 
+const storageKey = 'maydo.todos.v1';
+
+const filters: { label: string; value: Filter }[] = [
+  { label: 'Tutti', value: 'all' },
+  { label: 'Attivi', value: 'active' },
+  { label: 'Done', value: 'done' },
+];
+
 export default function App() {
   const [todos, setTodos] = useState<Todo[]>(initialTodos);
   const [draft, setDraft] = useState('');
+  const [filter, setFilter] = useState<Filter>('all');
+  const [isReady, setIsReady] = useState(false);
+
+  useEffect(() => {
+    const loadTodos = async () => {
+      try {
+        const storedTodos = await AsyncStorage.getItem(storageKey);
+
+        if (storedTodos) {
+          setTodos(JSON.parse(storedTodos) as Todo[]);
+        }
+      } catch {
+        setTodos(initialTodos);
+      } finally {
+        setIsReady(true);
+      }
+    };
+
+    void loadTodos();
+  }, []);
+
+  useEffect(() => {
+    if (!isReady) {
+      return;
+    }
+
+    void AsyncStorage.setItem(storageKey, JSON.stringify(todos));
+  }, [isReady, todos]);
 
   const completedCount = useMemo(
     () => todos.filter((todo) => todo.done).length,
     [todos]
   );
+
+  const filteredTodos = useMemo(() => {
+    if (filter === 'active') {
+      return todos.filter((todo) => !todo.done);
+    }
+
+    if (filter === 'done') {
+      return todos.filter((todo) => todo.done);
+    }
+
+    return todos;
+  }, [filter, todos]);
 
   const addTodo = () => {
     const title = draft.trim();
@@ -77,7 +128,7 @@ export default function App() {
             <Text style={styles.kicker}>MAYDO</Text>
             <Text style={styles.statusPill}>LIVE</Text>
           </View>
-          <Text style={styles.title}>Neon tasks</Text>
+          <Text style={styles.title}>Maydo</Text>
           <View style={styles.progressShell}>
             <View
               style={[
@@ -91,30 +142,35 @@ export default function App() {
           </Text>
         </View>
 
-        <View style={styles.composer}>
-          <TextInput
-            value={draft}
-            onChangeText={setDraft}
-            onSubmitEditing={addTodo}
-            placeholder="Inserisci task"
-            placeholderTextColor="#7c7aa7"
-            returnKeyType="done"
-            style={styles.input}
-          />
-          <Pressable
-            accessibilityRole="button"
-            onPress={addTodo}
-            style={({ pressed }) => [
-              styles.addButton,
-              pressed && styles.addButtonPressed,
-            ]}
-          >
-            <Text style={styles.addButtonText}>ADD</Text>
-          </Pressable>
+        <View style={styles.filterBar}>
+          {filters.map((item) => {
+            const isSelected = filter === item.value;
+
+            return (
+              <Pressable
+                accessibilityRole="button"
+                key={item.value}
+                onPress={() => setFilter(item.value)}
+                style={[
+                  styles.filterButton,
+                  isSelected && styles.filterButtonSelected,
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.filterText,
+                    isSelected && styles.filterTextSelected,
+                  ]}
+                >
+                  {item.label}
+                </Text>
+              </Pressable>
+            );
+          })}
         </View>
 
         <FlatList
-          data={todos}
+          data={filteredTodos}
           keyExtractor={(item) => item.id}
           contentContainerStyle={styles.listContent}
           renderItem={({ item }) => (
@@ -151,11 +207,41 @@ export default function App() {
           )}
           ListEmptyComponent={
             <View style={styles.emptyState}>
-              <Text style={styles.emptyTitle}>Nessun task</Text>
-              <Text style={styles.emptyText}>Aggiungi il primo segnale.</Text>
+              <Text style={styles.emptyTitle}>
+                {isReady ? 'Nessun task' : 'Caricamento'}
+              </Text>
+              <Text style={styles.emptyText}>
+                {isReady
+                  ? todos.length
+                    ? 'Cambia filtro per vedere altri segnali.'
+                    : 'Aggiungi il primo segnale.'
+                  : 'Sincronizzo la memoria locale.'}
+              </Text>
             </View>
           }
         />
+
+        <View style={styles.composer}>
+          <TextInput
+            value={draft}
+            onChangeText={setDraft}
+            onSubmitEditing={addTodo}
+            placeholder="Inserisci task"
+            placeholderTextColor="#7c7aa7"
+            returnKeyType="done"
+            style={styles.input}
+          />
+          <Pressable
+            accessibilityRole="button"
+            onPress={addTodo}
+            style={({ pressed }) => [
+              styles.addButton,
+              pressed && styles.addButtonPressed,
+            ]}
+          >
+            <Text style={styles.addButtonText}>ADD</Text>
+          </Pressable>
+        </View>
 
         <StatusBar style="dark" />
       </KeyboardAvoidingView>
@@ -250,11 +336,40 @@ const styles = StyleSheet.create({
     marginTop: 10,
     textTransform: 'uppercase',
   },
+  filterBar: {
+    flexDirection: 'row',
+    gap: 8,
+    marginBottom: 16,
+  },
+  filterButton: {
+    alignItems: 'center',
+    backgroundColor: '#111022',
+    borderColor: '#302b55',
+    borderRadius: 8,
+    borderWidth: 1,
+    flex: 1,
+    minHeight: 40,
+    justifyContent: 'center',
+  },
+  filterButtonSelected: {
+    backgroundColor: '#1d1436',
+    borderColor: '#00f5ff',
+  },
+  filterText: {
+    color: '#7c7aa7',
+    fontSize: 13,
+    fontWeight: '900',
+    textTransform: 'uppercase',
+  },
+  filterTextSelected: {
+    color: '#00f5ff',
+  },
   composer: {
     alignItems: 'center',
     flexDirection: 'row',
     gap: 10,
-    marginBottom: 18,
+    paddingBottom: 14,
+    paddingTop: 10,
   },
   input: {
     backgroundColor: '#111022',
@@ -285,7 +400,7 @@ const styles = StyleSheet.create({
     fontWeight: '900',
   },
   listContent: {
-    paddingBottom: 28,
+    paddingBottom: 18,
   },
   todoRow: {
     alignItems: 'center',
