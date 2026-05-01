@@ -21,8 +21,18 @@
         "backgroundColor": "#ffffff"
       },
       "edgeToEdgeEnabled": true,
-      "predictiveBackGestureEnabled": false
+      "predictiveBackGestureEnabled": false,
+      "softwareKeyboardLayoutMode": "resize"
     },
+    "plugins": [
+      [
+        "expo-speech-recognition",
+        {
+          "microphonePermission": "Permetti a Maydo di usare il microfono per dettare le task.",
+          "speechRecognitionPermission": "Permetti a Maydo di trasformare la voce in testo."
+        }
+      ]
+    ],
     "web": {
       "favicon": "./assets/favicon.png"
     }

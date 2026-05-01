@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Animated,
   FlatList,
+  Keyboard,
   KeyboardAvoidingView,
   PanResponder,
   Platform,
@@ -15,6 +16,8 @@ import {
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+declare const require: (moduleName: string) => unknown;
 
 type Todo = {
   id: string;
@@ -60,6 +63,44 @@ const nextPriority: Record<Priority, Priority> = {
   medium: 'high',
   high: 'low',
 };
+
+type SpeechRecognitionEventName = 'start' | 'end' | 'result' | 'error';
+
+type SpeechRecognitionSubscription = {
+  remove: () => void;
+};
+
+type SpeechRecognitionModule = {
+  addListener: (
+    eventName: SpeechRecognitionEventName,
+    listener: (event: {
+      error?: string;
+      isFinal?: boolean;
+      message?: string;
+      results?: { transcript?: string }[];
+    }) => void
+  ) => SpeechRecognitionSubscription;
+  requestPermissionsAsync: () => Promise<{ granted: boolean }>;
+  start: (options: {
+    addsPunctuation?: boolean;
+    continuous?: boolean;
+    interimResults?: boolean;
+    lang: string;
+  }) => void;
+  stop: () => void;
+};
+
+const speechRecognitionModule = (() => {
+  try {
+    return (
+      require('expo-speech-recognition') as {
+        ExpoSpeechRecognitionModule: SpeechRecognitionModule;
+      }
+    ).ExpoSpeechRecognitionModule;
+  } catch {
+    return null;
+  }
+})();
 
 const normalizeTodos = (todos: Todo[]) =>
   todos.map((todo) => ({
@@ -231,15 +272,79 @@ function TodoRow({
 export default function App() {
   const insets = useSafeAreaInsets();
   const draftInputRef = useRef<TextInput>(null);
+  const dictationBaseDraftRef = useRef('');
   const [todos, setTodos] = useState<Todo[]>(initialTodos);
   const [draft, setDraft] = useState('');
-  const [showDictationHint, setShowDictationHint] = useState(false);
+  const [dictationMessage, setDictationMessage] = useState('');
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingTitle, setEditingTitle] = useState('');
   const [editingPriority, setEditingPriority] =
     useState<Priority>('medium');
   const [filter, setFilter] = useState<Filter>('all');
+  const [isDictating, setIsDictating] = useState(false);
+  const [isKeyboardVisible, setIsKeyboardVisible] = useState(false);
   const [isReady, setIsReady] = useState(false);
+
+  useEffect(() => {
+    const showEvent =
+      Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+    const hideEvent =
+      Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
+    const showSubscription = Keyboard.addListener(showEvent, () =>
+      setIsKeyboardVisible(true)
+    );
+    const hideSubscription = Keyboard.addListener(hideEvent, () =>
+      setIsKeyboardVisible(false)
+    );
+
+    return () => {
+      showSubscription.remove();
+      hideSubscription.remove();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!speechRecognitionModule) {
+      return;
+    }
+
+    const mergeDictationResult = (transcript: string) => {
+      const cleanTranscript = transcript.trim();
+      const baseDraft = dictationBaseDraftRef.current.trim();
+
+      setDraft(
+        [baseDraft, cleanTranscript].filter(Boolean).join(' ').trimStart()
+      );
+    };
+
+    const subscriptions = [
+      speechRecognitionModule.addListener('start', () => {
+        setIsDictating(true);
+        setDictationMessage('Sto ascoltando...');
+      }),
+      speechRecognitionModule.addListener('end', () => {
+        setIsDictating(false);
+        setDictationMessage('');
+      }),
+      speechRecognitionModule.addListener('result', (event) => {
+        const transcript = event.results?.[0]?.transcript;
+
+        if (transcript) {
+          mergeDictationResult(transcript);
+        }
+      }),
+      speechRecognitionModule.addListener('error', (event) => {
+        setIsDictating(false);
+        setDictationMessage(
+          event.message || 'Dettatura non disponibile su questo device.'
+        );
+      }),
+    ];
+
+    return () => {
+      subscriptions.forEach((subscription) => subscription.remove());
+    };
+  }, []);
 
   useEffect(() => {
     const loadTodos = async () => {
@@ -301,7 +406,7 @@ export default function App() {
       ...currentTodos,
     ]);
     setDraft('');
-    setShowDictationHint(false);
+    setDictationMessage('');
   };
 
   const toggleTodo = (id: string) => {
@@ -359,15 +464,47 @@ export default function App() {
     setEditingPriority((priority) => nextPriority[priority]);
   };
 
-  const startDictation = () => {
-    setShowDictationHint(true);
-    draftInputRef.current?.focus();
+  const startDictation = async () => {
+    if (!speechRecognitionModule) {
+      setDictationMessage(
+        'Voce nativa non presente: usa il microfono della tastiera.'
+      );
+      draftInputRef.current?.focus();
+      return;
+    }
+
+    if (isDictating) {
+      speechRecognitionModule.stop();
+      return;
+    }
+
+    try {
+      Keyboard.dismiss();
+      dictationBaseDraftRef.current = draft;
+      const permission = await speechRecognitionModule.requestPermissionsAsync();
+
+      if (!permission.granted) {
+        setDictationMessage('Permesso microfono non attivo.');
+        return;
+      }
+
+      speechRecognitionModule.start({
+        addsPunctuation: true,
+        continuous: false,
+        interimResults: true,
+        lang: 'it-IT',
+      });
+    } catch {
+      setIsDictating(false);
+      setDictationMessage('Dettatura non disponibile su questo device.');
+    }
   };
 
   return (
     <SafeAreaView style={styles.screen}>
       <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        keyboardVerticalOffset={Platform.OS === 'ios' ? insets.top : 0}
         style={styles.container}
       >
         <View style={styles.glowTop} />
@@ -422,7 +559,12 @@ export default function App() {
         <FlatList
           data={filteredTodos}
           keyExtractor={(item) => item.id}
-          contentContainerStyle={styles.listContent}
+          contentContainerStyle={[
+            styles.listContent,
+            isKeyboardVisible && styles.listContentKeyboard,
+          ]}
+          keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
+          keyboardShouldPersistTaps="handled"
           renderItem={({ item }) => (
             <TodoRow
               editingId={editingId}
@@ -457,23 +599,29 @@ export default function App() {
         <View
           style={[
             styles.composer,
-            { paddingBottom: Math.max(insets.bottom, 16) },
+            isKeyboardVisible && styles.composerKeyboard,
+            {
+              paddingBottom: isKeyboardVisible
+                ? 10
+                : Math.max(insets.bottom, 16),
+            },
           ]}
         >
           <View style={styles.composerInputArea}>
             <TextInput
               ref={draftInputRef}
+              multiline
               value={draft}
               onChangeText={setDraft}
-              onSubmitEditing={addTodo}
               placeholder="Scrivi o detta una task"
               placeholderTextColor="#7c7aa7"
-              returnKeyType="done"
+              returnKeyType="default"
+              scrollEnabled
               style={styles.input}
             />
-            {showDictationHint ? (
+            {dictationMessage ? (
               <Text style={styles.dictationHint}>
-                Tocca il microfono sulla tastiera.
+                {dictationMessage}
               </Text>
             ) : null}
           </View>
@@ -485,7 +633,9 @@ export default function App() {
               pressed && styles.dictationButtonPressed,
             ]}
           >
-            <Text style={styles.dictationButtonText}>DICTA</Text>
+            <Text style={styles.dictationButtonText}>
+              {isDictating ? 'STOP' : 'DICTA'}
+            </Text>
           </Pressable>
           <Pressable
             accessibilityRole="button"
@@ -622,9 +772,16 @@ const styles = StyleSheet.create({
   },
   composer: {
     alignItems: 'center',
+    backgroundColor: '#080712',
+    borderTopColor: '#1d1a36',
+    borderTopWidth: 1,
     flexDirection: 'row',
     gap: 10,
     paddingTop: 10,
+  },
+  composerKeyboard: {
+    alignItems: 'flex-end',
+    paddingTop: 8,
   },
   composerInputArea: {
     flex: 1,
@@ -639,8 +796,11 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: 16,
     fontWeight: '700',
+    maxHeight: 104,
     minHeight: 52,
     paddingHorizontal: 14,
+    paddingVertical: 12,
+    textAlignVertical: 'top',
   },
   dictationHint: {
     color: '#a8a3d3',
@@ -696,6 +856,9 @@ const styles = StyleSheet.create({
   },
   listContent: {
     paddingBottom: 18,
+  },
+  listContentKeyboard: {
+    paddingBottom: 10,
   },
   swipeShell: {
     marginBottom: 10,
